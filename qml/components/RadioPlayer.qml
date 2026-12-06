@@ -9,8 +9,13 @@ import "../js/Channels.js" as Channels
 Item {
     id: root
 
-    readonly property int channelIndex: Channels.indexOfChannel(settings.channelId)
-    readonly property var channel: Channels.channels[channelIndex]
+    // Channels from the Radio Paradise API, the built-in list until one was fetched
+    readonly property var channels: _channels
+    readonly property bool channelsRefreshing: _channelsRequest !== null
+    // Set when the last refresh failed, cleared by the next one
+    readonly property bool channelsRefreshFailed: _channelsRefreshFailed
+    readonly property int channelIndex: Channels.indexOfChannel(channels, settings.channelId)
+    readonly property var channel: channels[channelIndex]
     // Stream quality for the current connection. Losing the connection keeps the last
     // known type, so a short outage does not reconnect with a different quality.
     // Until a connection is known the Wi-Fi quality is used.
@@ -97,6 +102,10 @@ Item {
     // Song currently being looked up, empty when no lookup is running
     property string _songIdLookup
 
+    property var _channels: _loadChannels()
+    property var _channelsRequest: null
+    property bool _channelsRefreshFailed: false
+
     property string _offlineCacheId
     property string _offlineTitle
     property string _offlineQuality
@@ -129,6 +138,50 @@ Item {
         _wantPlaying = true
         _streamQuality = _targetQuality
         _load(Channels.streamUrl(channel, quality))
+    }
+
+    // Fetches the channel list. A channel that is playing keeps playing: its stream
+    // only changes on the next play(), and a removed one falls back to the first channel.
+    function refreshChannels() {
+        if (_channelsRequest)
+            return
+        var xhr = new XMLHttpRequest()
+        _channelsRequest = xhr
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE)
+                return
+            _channelsRequest = null
+            var list = null
+            if (xhr.status === 200) {
+                try {
+                    list = Channels.parseChannelList(xhr.responseText)
+                } catch (e) {
+                    console.warn("Invalid channel list response", e)
+                }
+            } else {
+                console.warn("Channel list request failed", xhr.status)
+            }
+            _channelsRefreshFailed = list === null
+            if (list) {
+                settings.channelList = JSON.stringify(list)
+                _channels = list
+            }
+        }
+        xhr.open("GET", Channels.channelListUrl)
+        xhr.send()
+    }
+
+    function _loadChannels() {
+        if (settings.channelList !== "") {
+            try {
+                var list = JSON.parse(settings.channelList)
+                if (Array.isArray(list) && list.length > 0)
+                    return list
+            } catch (e) {
+                console.warn("Invalid stored channel list", e)
+            }
+        }
+        return Channels.builtinChannels
     }
 
     function stop() {
@@ -472,6 +525,9 @@ Item {
 
     Component.onCompleted: {
         _updateConnectionType()
+        // First start: replace the built-in channel list with the current one
+        if (settings.channelList === "")
+            refreshChannels()
     }
 
     Connections {
@@ -498,6 +554,8 @@ Item {
         path: "/apps/harbour-sailparadise"
 
         property int channelId: 0
+        // JSON of the last fetched channel list, empty until one was fetched
+        property string channelList
         property bool firstLaunch: true
         // Wi-Fi quality, the key predates the mobile data setting
         property string quality: Channels.defaultQuality

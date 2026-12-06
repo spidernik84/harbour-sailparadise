@@ -32,6 +32,9 @@ var cacheQualities = [
     { bitrate: 4, label: "FLAC" }
 ]
 
+// Live list of channels, fetched on first start and on request
+var channelListUrl = apiBase + "list_chan"
+
 function standardStreams(prefix) {
     return {
         "aac-320": streamBase + prefix + "320",
@@ -41,60 +44,76 @@ function standardStreams(prefix) {
     }
 }
 
-var channels = [
-    {
-        id: 0,
-        title: "Main Mix",
-        description: "Eclectic mix of rock, world, electronica and more",
-        streams: {
+// The channel list API does not include stream URLs, they are derived from the
+// stream name. The Main Mix and Serenity do not follow the usual naming.
+function streamsFor(streamName) {
+    if (streamName === "main-mix") {
+        return {
             "aac-320": streamBase + "aac-320",
             "aac-128": streamBase + "aac-128",
             "mp3-192": streamBase + "mp3-192",
             "flac":    streamBase + "flacm"
         }
-    },
-    {
-        id: 1,
-        title: "Mellow Mix",
-        description: "Mellower, less aggressive music",
-        streams: standardStreams("mellow-")
-    },
-    {
-        id: 2,
-        title: "Rock Mix",
-        description: "Heavier, more guitar-driven music",
-        streams: standardStreams("rock-")
-    },
-    {
-        id: 3,
-        title: "Global Mix",
-        description: "Global music and non-western genres",
-        streams: standardStreams("global-")
-    },
-    {
-        id: 5,
-        title: "Beyond...",
-        description: "Exploratory and adventurous music",
-        streams: standardStreams("beyond-")
-    },
-    {
-        id: 42,
-        title: "Serenity",
-        description: "Ambient, relaxation and chill",
-        // Serenity is only available as a single 64 kbps AAC stream
-        streams: {
-            "aac-64": streamBase + "serenity"
-        }
-    },
-    {
-        id: 945,
-        title: "KFAT",
-        description: "Americana, folk and roots",
-        streams: standardStreams("kfat-")
     }
+    if (streamName === "serenity") {
+        // Serenity is only available as a single 64 kbps AAC stream
+        return { "aac-64": streamBase + "serenity" }
+    }
+    return standardStreams(streamName + "-")
+}
+
+// The API has no descriptions, these are kept for the channels known when this was written
+var descriptions = {
+    0:   "Eclectic mix of rock, world, electronica and more",
+    1:   "Mellower, less aggressive music",
+    2:   "Heavier, more guitar-driven music",
+    3:   "Global music and non-western genres",
+    5:   "Exploratory and adventurous music",
+    42:  "Ambient, relaxation and chill",
+    945: "Americana, folk and roots"
+}
+
+function makeChannel(id, title, streamName) {
+    return {
+        id: id,
+        title: title,
+        description: descriptions[id] || "",
+        streams: streamsFor(streamName)
+    }
+}
+
+// Used until a list was fetched, or when fetching it never succeeded
+var builtinChannels = [
+    makeChannel(0,   "Main Mix",   "main-mix"),
+    makeChannel(1,   "Mellow Mix", "mellow"),
+    makeChannel(2,   "Rock Mix",   "rock"),
+    makeChannel(3,   "Global Mix", "global"),
+    makeChannel(5,   "Beyond...",  "beyond"),
+    makeChannel(42,  "Serenity",   "serenity"),
+    makeChannel(945, "KFAT",       "kfat")
 ]
 
-function indexOfChannel(channelId) {
+// Turns a list_chan response into channels, throws when it is not usable
+function parseChannelList(text) {
+    var data = JSON.parse(text)
+    if (!Array.isArray(data))
+        throw new Error("not a list")
+    var result = []
+    for (var i = 0; i < data.length; i++) {
+        var entry = data[i] || {}
+        var id = parseInt(entry.chan, 10)
+        // Only radio channels can be streamed
+        if (isNaN(id) || !entry.stream_name || !entry.title
+                || (entry.modes && entry.modes.type && entry.modes.type !== "radio"))
+            continue
+        result.push(makeChannel(id, entry.title, entry.stream_name))
+    }
+    if (result.length === 0)
+        throw new Error("no channels")
+    return result
+}
+
+function indexOfChannel(channels, channelId) {
     for (var i = 0; i < channels.length; i++) {
         if (channels[i].id === channelId)
             return i

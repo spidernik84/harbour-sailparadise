@@ -9,10 +9,23 @@ Page {
 
     SilicaListView {
         anchors.fill: parent
-        model: Channels.channels
+        model: radio.channels
+
+        PullDownMenu {
+            busy: radio.channelsRefreshing
+
+            MenuItem {
+                text: qsTr("Refresh")
+                enabled: !radio.channelsRefreshing
+                onClicked: radio.refreshChannels()
+            }
+        }
 
         header: PageHeader {
             title: qsTr("Channels")
+            description: radio.channelsRefreshing ? qsTr("Updating channel list…")
+                         : radio.channelsRefreshFailed ? qsTr("Could not update the channel list")
+                         : ""
         }
 
         delegate: ListItem {
@@ -63,6 +76,7 @@ Page {
 
                 Label {
                     width: parent.width
+                    visible: text !== ""
                     text: channel.description
                     color: item.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
                     font.pixelSize: Theme.fontSizeExtraSmall

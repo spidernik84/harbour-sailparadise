@@ -32,7 +32,7 @@ Page {
         header: Column {
             id: form
 
-            readonly property var selectedChannel: Channels.channels[channelBox.currentIndex]
+            readonly property var selectedChannel: radio.channels[channelBox.currentIndex] || radio.channel
             readonly property int selectedBitrate: Channels.cacheQualities[qualityBox.currentIndex].bitrate
             readonly property int minutes: Math.round(hoursSlider.value * 60)
             readonly property real estimatedSize: blockCache.estimateSize(selectedBitrate, minutes)
@@ -56,7 +56,7 @@ Page {
 
                 menu: ContextMenu {
                     Repeater {
-                        model: Channels.channels
+                        model: radio.channels
                         MenuItem { text: modelData.title }
                     }
                 }

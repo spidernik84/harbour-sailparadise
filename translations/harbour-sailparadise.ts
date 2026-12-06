@@ -206,6 +206,18 @@
         <source>Channels</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Refresh</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Updating channel list…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not update the channel list</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>CoverPage</name>
